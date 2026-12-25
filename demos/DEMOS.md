@@ -133,3 +133,89 @@ This demo uses a topic with three partitions. First, send messages without a par
   Type a message with the key and value separated by `:`, then press Enter. It will appear in the consumer terminal.
 
   ![Messages routed using partition keys](resource/PartitionRouteWithPartitionKey.png)
+
+### 3. Consumer groups
+
+This demo starts three consumers in one consumer group and shows how Kafka distributes the topic's three partitions among them.
+
+1. **Create a topic with three partitions:**
+
+   ```powershell
+   docker exec -it kafka `
+     /opt/kafka/bin/kafka-topics.sh `
+     --create `
+     --topic consumer-group-demo `
+     --bootstrap-server localhost:9092 `
+     --partitions 3 `
+     --replication-factor 1
+   ```
+
+2. **Verify the topic's partition configuration:**
+
+   ```powershell
+   docker exec -it kafka `
+     /opt/kafka/bin/kafka-topics.sh `
+     --describe `
+     --topic consumer-group-demo `
+     --bootstrap-server localhost:9092
+   ```
+
+3. **Start three consumers** in three separate terminals. They will join the same consumer group, which distributes the topic's partitions among its consumers. Each consumer displays the partition, offset, and key for every message it receives. Run the following command once in each terminal:
+
+   ```powershell
+   docker exec -it kafka `
+     /opt/kafka/bin/kafka-console-consumer.sh `
+     --topic consumer-group-demo `
+     --bootstrap-server localhost:9092 `
+     --property print.partition=true `
+     --property print.offset=true `
+     --property print.key=true `
+     --group demo-group
+   ```
+
+4. **Check the consumer group details** in a new terminal:
+
+   ```powershell
+   docker exec -it kafka `
+     /opt/kafka/bin/kafka-consumer-groups.sh `
+     --bootstrap-server localhost:9092 `
+     --describe `
+     --group demo-group
+   ```
+
+   Example output:
+
+   ```text
+   GROUP       TOPIC                 PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG  CONSUMER-ID                                           HOST        CLIENT-ID
+   demo-group  consumer-group-demo   0          0               0               0    console-consumer-2675fa1b-dfae-4800-bfd8-c4eba3a25529  /127.0.0.1  console-consumer
+   demo-group  consumer-group-demo   2          0               0               0    console-consumer-e74a5690-5483-4016-9655-e45d8c51903a  /127.0.0.1  console-consumer
+   demo-group  consumer-group-demo   1          0               0               0    console-consumer-49ae8ad0-b2e9-424e-8b4d-6224c8895e72  /127.0.0.1  console-consumer
+   ```
+
+5. **Start a producer** in another terminal. Messages are distributed among the consumers according to their assigned partitions:
+
+   ```powershell
+   docker exec -it kafka `
+     /opt/kafka/bin/kafka-console-producer.sh `
+     --topic consumer-group-demo `
+     --bootstrap-server localhost:9092 `
+     --property parse.key=true `
+     --property key.separator=:
+   ```
+
+   If there are more consumers than partitions, some consumers remain idle. If the number of consumers changes, Kafka rebalances the partitions among the active consumers.
+
+   ![Producer messages in the consumer group](resource/PerConsumerPartitionProducer.png)
+
+   ![Messages received by each consumer](resource/PerConsumerPartitionConsumers.png)
+
+6. **Delete a consumer and check the consumer group details again** in a new terminal:
+
+   ```powershell
+   docker exec -it kafka `
+     /opt/kafka/bin/kafka-consumer-groups.sh `
+     --bootstrap-server localhost:9092 `
+     --describe `
+     --group demo-group
+   ```
+
