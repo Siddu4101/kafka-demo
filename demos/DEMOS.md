@@ -69,64 +69,67 @@
    ![Simple producer-consumer demo](resource/simpleProducerConsumer.png)
 
 
-### 2. partitioning, offsets and keybased routing for patitioned topic
-Considering we have 1 topic with 3 partitions first time we are not passing the parttion key so the messages  send to consumer based on default partitioning(looks to be sticky (sticks to 1 partition after a batch shifts to another)), In the second case we are passing the partition key so based on the key, the messages will be routed to the same partition.
+### 2. Partitioning, offsets, and key-based routing for a partitioned topic
 
-a. **Create a topic with 3 partitions:**
+This demo uses a topic with three partitions. First, send messages without a partition key to observe the default partitioning behavior. It appears sticky: messages stay on one partition for a batch, then shift to another. Next, send messages with a key to see messages with the same key routed to the same partition.
 
-   ```powershell
-docker exec -it kafka `
-  /opt/kafka/bin/kafka-topics.sh `
-  --create `
-  --topic partition-demo `
-  --bootstrap-server localhost:9092 `
-  --partitions 3 `
-  --replication-factor 1
-   ```
-
-
-   b. verify
-   docker exec -it kafka `
-  /opt/kafka/bin/kafka-topics.sh `
-  --describe `
-  --topic partition-demo `
-  --bootstrap-server localhost:9092
-
-  c. create a consumer that consumes from all partitions of the topic partition-demo and shows metadata
+1. **Create a topic with three partitions:**
 
   ```powershell
-docker exec -it kafka `
-  /opt/kafka/bin/kafka-console-consumer.sh `
-  --topic partition-demo `
-  --bootstrap-server localhost:9092 `
-  --from-beginning `
-  --property print.partition=true `
-  --property print.offset=true `
-  --property print.key=true
-   ```
+  docker exec -it kafka `
+    /opt/kafka/bin/kafka-topics.sh `
+    --create `
+    --topic partition-demo `
+    --bootstrap-server localhost:9092 `
+    --partitions 3 `
+    --replication-factor 1
+  ```
 
-   d. create a producer that produces messages to the topic partition-demo without key so the messages will be routed via default partitioning (looks to be sticky (sticks to 1 partition after a batch shifts to another))
+2. **Verify the topic's partition configuration:**
 
-   ```powershell  
-   docker exec -it kafka `
-  /opt/kafka/bin/kafka-console-producer.sh `
-  --topic partition-demo `
-  --bootstrap-server localhost:9092
-   ```
-C:\Users\Sid\Learning\kafka-demo\demos\resource\stickyPartitioningWhenNoKeyPassed.png
+  ```powershell
+  docker exec -it kafka `
+    /opt/kafka/bin/kafka-topics.sh `
+    --describe `
+    --topic partition-demo `
+    --bootstrap-server localhost:9092
+  ```
 
+3. **Start a consumer** in a new terminal. It consumes from all partitions and displays each message's partition, offset, and key:
 
-   e. create a producer that produces messages to the topic partition-demo with key so the messages will be routed to the partition based on the key
+  ```powershell
+  docker exec -it kafka `
+    /opt/kafka/bin/kafka-console-consumer.sh `
+    --topic partition-demo `
+    --bootstrap-server localhost:9092 `
+    --from-beginning `
+    --property print.partition=true `
+    --property print.offset=true `
+    --property print.key=true
+  ```
 
-   ```powershell  
-docker exec -it kafka `
-  /opt/kafka/bin/kafka-console-producer.sh `
-  --topic partition-demo `
-  --bootstrap-server localhost:9092 `
-  --property parse.key=true `
-  --property key.separator=:
-   ```
+4. **Start a producer without a key** in another terminal. Messages use the default partitioning behavior:
 
-   Type a message with key and value separated by `:` and press Enter. It will appear in the consumer terminal.
+  ```powershell
+  docker exec -it kafka `
+    /opt/kafka/bin/kafka-console-producer.sh `
+    --topic partition-demo `
+    --bootstrap-server localhost:9092
+  ```
 
-C:\Users\Sid\Learning\kafka-demo\demos\resource\PartitionRouteWithPartitionKey.png
+  ![Messages routed using default partitioning](resource/stickyPartitioningWhenNoKeyPassed.png)
+
+5. **Start a producer with a key** in another terminal. Messages are routed to a partition based on their key:
+
+  ```powershell
+  docker exec -it kafka `
+    /opt/kafka/bin/kafka-console-producer.sh `
+    --topic partition-demo `
+    --bootstrap-server localhost:9092 `
+    --property parse.key=true `
+    --property key.separator=:
+  ```
+
+  Type a message with the key and value separated by `:`, then press Enter. It will appear in the consumer terminal.
+
+  ![Messages routed using partition keys](resource/PartitionRouteWithPartitionKey.png)
