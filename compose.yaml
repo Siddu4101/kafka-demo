@@ -1,0 +1,120 @@
+services:
+  # =======================================
+  # PostgreSQL Database
+  # =======================================
+  postgres:
+    image: postgres:17
+    container_name: postgres
+
+    ports:
+      # Expose PostgreSQL to applications on your machine
+      - "5432:5432"
+
+    environment:
+      # Database administrator username
+      POSTGRES_USER: postgres
+
+      # Database administrator password
+      POSTGRES_PASSWORD: postgres
+
+      # Automatically create this database on first initialization
+      POSTGRES_DB: kafka_demo
+
+    volumes:
+      # Persist database data even after container recreation
+      - postgres_data:/var/lib/postgresql/data
+
+
+
+  # ---------------------------------------
+  # Kafka Broker
+  # ---------------------------------------
+  kafka:
+    image: apache/kafka:4.1.1
+    container_name: kafka
+
+    ports:
+      # Expose Kafka's external listener to applications running on the host
+      - "9092:19092"
+
+    environment:
+
+      # Unique ID of this Kafka node in the cluster
+      KAFKA_NODE_ID: 1
+
+      # This node acts as BOTH broker and controller.
+      # Broker  -> Stores messages and serves producers/consumers.
+      # Controller -> Manages cluster metadata, partitions and leaders.
+      # This is possible because we are using KRaft mode (no ZooKeeper).
+      KAFKA_PROCESS_ROLES: broker,controller
+
+      # Docker clients use INTERNAL; host applications use EXTERNAL.
+      KAFKA_LISTENERS: INTERNAL://:9092,EXTERNAL://:19092,CONTROLLER://:9093
+
+      # Advertise addresses reachable from each client network.
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:9092
+
+      # Broker-to-broker traffic uses the Docker-internal listener.
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+
+      # Specifies which listener is used for controller communication.
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+
+      # Identifies the controller quorum members.
+      # Since we have only one node, its ID is 1.
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+
+      # Maps listener names to their security protocols.
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+
+      # Internal Kafka offsets topic replication factor.
+      # Must be 1 because we have only one broker.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+      # Replication factor for the internal transaction state topic.
+      # Must be 1 because we have only one broker.
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+
+      # Minimum number of in-sync replicas required for transaction state.
+      # With one broker, this must be 1.
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+
+      # Time a consumer group waits before its initial rebalance.
+      # Set to 0 to make local development/testing faster.
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+    volumes:
+      # Persist Kafka data even if the container is recreated.
+      # Without this volume, container removal can result in data loss.
+      - kafka_data:/var/lib/kafka/data
+
+
+  # ---------------------------------------
+  # Kafka UI
+  # ---------------------------------------
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+
+    ports:
+      # Access Kafka UI from your browser (localhost:8082).
+      - "8082:8080"
+
+    environment:
+
+      # Friendly name displayed in the Kafka UI dashboard
+      KAFKA_CLUSTERS_0_NAME: local
+
+      # Kafka broker address from inside the Docker network.
+      # Docker Compose automatically provides DNS resolution for service names.
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+
+    # Start Kafka before starting Kafka UI.
+    depends_on:
+      - kafka
+
+
+# Named Docker volume for persistent Kafka storage
+volumes:
+  kafka_data:
+  postgres_data:
