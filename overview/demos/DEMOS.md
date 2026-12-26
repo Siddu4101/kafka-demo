@@ -1,4 +1,17 @@
-# 🚀 Setup
+# Kafka Demo Guide
+
+## Contents
+
+- [Kafka Demo Guide](#kafka-demo-guide)
+  - [Contents](#contents)
+  - [Setup](#setup)
+  - [Demos](#demos)
+    - [1. Basic Kafka Producer and Consumer](#1-basic-kafka-producer-and-consumer)
+    - [2. Partitioning, Offsets, and Key-Based Routing](#2-partitioning-offsets-and-key-based-routing)
+    - [3. Consumer Groups and Partition Assignment](#3-consumer-groups-and-partition-assignment)
+    - [4. Consumer Offsets and Restart Behavior](#4-consumer-offsets-and-restart-behavior)
+
+## Setup
 
 1. **Pull the Apache Kafka image:**
 
@@ -16,9 +29,9 @@
 
    The image's default configuration uses KRaft, with the broker and controller roles on the same node. Press `Ctrl+C` to stop following the logs; this does not stop the container.
 
-## 🧪 Demos
+## Demos
 
-### 1. Simple producer-consumer demo
+### 1. Basic Kafka Producer and Consumer
 
 1. **Create a topic:**
 
@@ -69,7 +82,7 @@
    ![Simple producer-consumer demo](resource/simpleProducerConsumer.png)
 
 
-### 2. Partitioning, offsets, and key-based routing for a partitioned topic
+### 2. Partitioning, Offsets, and Key-Based Routing
 
 This demo uses a topic with three partitions. First, send messages without a partition key to observe the default partitioning behavior. It appears sticky: messages stay on one partition for a batch, then shift to another. Next, send messages with a key to see messages with the same key routed to the same partition.
 
@@ -134,7 +147,7 @@ This demo uses a topic with three partitions. First, send messages without a par
 
   ![Messages routed using partition keys](resource/PartitionRouteWithPartitionKey.png)
 
-### 3. Consumer groups
+### 3. Consumer Groups and Partition Assignment
 
 This demo starts three consumers in one consumer group and shows how Kafka distributes the topic's three partitions among them.
 
@@ -219,3 +232,76 @@ This demo starts three consumers in one consumer group and shows how Kafka distr
      --group demo-group
    ```
 
+### 4. Consumer Offsets and Restart Behavior
+
+This demo shows how a consumer group resumes from its last committed offset after the consumer stops. Messages produced while the consumer is offline remain in the topic and are consumed when it restarts.
+
+The consumer must use a consumer group, and its offsets must be committed to Kafka, for it to resume from its previous position.
+
+1. **Create a topic:**
+
+   ```powershell
+   docker exec -it kafka `
+     /opt/kafka/bin/kafka-topics.sh `
+     --create `
+     --topic consumer-offset-demo `
+     --bootstrap-server localhost:9092 `
+     --partitions 1 `
+     --replication-factor 1
+   ```
+
+2. **Start a consumer** in a new terminal. It consumes from the topic, displays each message's offset, and joins the consumer group:
+
+   ```powershell
+   docker exec -it kafka `
+     /opt/kafka/bin/kafka-console-consumer.sh `
+     --topic consumer-offset-demo `
+     --bootstrap-server localhost:9092 `
+     --property print.offset=true `
+     --group consumer-offset-demo-group
+   ```
+
+3. **Start a producer** in another terminal:
+
+   ```powershell
+   docker exec -it kafka `
+     /opt/kafka/bin/kafka-console-producer.sh `
+     --topic consumer-offset-demo `
+     --bootstrap-server localhost:9092
+   ```
+
+4. **Send three messages** using the producer. Confirm that the consumer receives them, then wait at least five seconds for the default automatic offset commit to occur.
+
+5. **Stop the consumer** by pressing `Ctrl+C` in its terminal.
+
+6. **Send three more messages** using the producer while the consumer is stopped.
+
+7. **Check the consumer group's offsets and lag** in a new terminal:
+
+   ```powershell
+   docker exec -it kafka `
+     /opt/kafka/bin/kafka-consumer-groups.sh `
+     --bootstrap-server localhost:9092 `
+     --describe `
+     --group consumer-offset-demo-group
+   ```
+
+   Example output while the consumer is stopped:
+
+   ```text
+   Consumer group 'consumer-offset-demo-group' has no active members.
+
+   GROUP                      TOPIC                PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG  CONSUMER-ID  HOST  CLIENT-ID
+   consumer-offset-demo-group consumer-offset-demo 0          3               6               3    -            -     -
+   ```
+
+   `CURRENT-OFFSET` is the next offset the consumer will read. In this example, three messages have been committed, three more are available, and the consumer group has a lag of three.
+
+You should eventually see:
+- CURRENT-OFFSET: 3 -- next offset to be read by the consumer
+- LOG-END-OFFSET: 6 -- last offset produced to the topic
+- LAG: 3 -- pending messages to be consumed from the topic
+
+1. **Restart the consumer** by running the same consumer command again. It resumes at offset 3 and consumes the messages produced while it was offline.
+
+   ![Consumer offset handling across consumer restarts](resource/offsetHandleWithinConsumerGroupOverRestartsOfConsumer.png)
