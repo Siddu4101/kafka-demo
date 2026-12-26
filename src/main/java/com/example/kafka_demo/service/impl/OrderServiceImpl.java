@@ -5,25 +5,25 @@ import com.example.kafka_demo.repository.OrderRepository;
 import com.example.kafka_demo.service.OrderService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+
+import static com.example.kafka_demo.config.KafkaConfig.ORDER_TOPIC;
 
 @Service
 @Transactional
 @Slf4j
 public class OrderServiceImpl implements OrderService {
     private final OrderRepository orderRepository;
-    private final NotificationService notificationService;
-    private final PaymentService paymentService;
+    private final KafkaTemplate<String, Order> kafkaTemplate;
 
     public OrderServiceImpl(
             OrderRepository orderRepository,
-            NotificationService notificationService,
-            PaymentService paymentService) {
+            KafkaTemplate<String, Order> kafkaTemplate) {
         this.orderRepository = orderRepository;
-        this.notificationService = notificationService;
-        this.paymentService = paymentService;
+        this.kafkaTemplate = kafkaTemplate;
     }
 
     @Override
@@ -38,8 +38,7 @@ public class OrderServiceImpl implements OrderService {
         log.info("Creating order: {}", order);
         order.setId(null);
         Order createdOrder = orderRepository.save(order);
-        notificationService.sendOrderNotification("created", createdOrder);
-        paymentService.processPayment(createdOrder);
+        sendKafkaMessage(createdOrder);
         return createdOrder;
     }
 
@@ -51,8 +50,7 @@ public class OrderServiceImpl implements OrderService {
         existingOrder.setQuantity(order.getQuantity());
         existingOrder.setPrice(order.getPrice());
         Order updatedOrder = orderRepository.save(existingOrder);
-        notificationService.sendOrderNotification("updated", updatedOrder);
-        paymentService.processPayment(updatedOrder);
+        sendKafkaMessage(updatedOrder);
         return updatedOrder;
     }
 
@@ -61,7 +59,7 @@ public class OrderServiceImpl implements OrderService {
         log.info("Deleting order with id: {}", id);
         Order order = findOrderById(id);
         orderRepository.delete(order);
-        notificationService.sendOrderNotification("deleted", order);
+        sendKafkaMessage(order);
     }
 
     private Order findOrderById(Long id) {
@@ -69,5 +67,10 @@ public class OrderServiceImpl implements OrderService {
         return orderRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Order not found with id: " + id));
+    }
+
+    private void sendKafkaMessage(Order order) {
+        log.info("Sending Kafka message for order {} with order.id as a key (we have single partition it doesn't matter but still we are passing this)", order.getId());
+        kafkaTemplate.send(ORDER_TOPIC, String.valueOf(order.getId()), order);
     }
 }

@@ -1,8 +1,10 @@
-# 📦 Order Processing Architecture Before Kafka
+# 📦 Order Processing Architecture: Before and After Kafka
 
 > Note: you can checkout to `order-service-without-kafka` branch to see the code for this architecture.
 
-## 1. Current demo: direct calls
+## A. Before Kafka
+
+## 1. direct calls
 
 ```text
 Client ──HTTP──► OrderController ──► OrderServiceImpl ──► OrderRepository ──► PostgreSQL
@@ -45,6 +47,38 @@ Order service ──publish──► Kafka: order-topic ──► Notification c
                                           └─────► Payment consumer
 ```
 
-- 🔓 Kafka reduces direct dependency between order processing and downstream services.
-- ⚙️ Consumers can be deployed and scaled independently.
-- 📝 Kafka is configured in this project, but order events are **not implemented yet**. Event retries and consistency between saving an order and publishing its event still need to be handled.
+- 🔓 Kafka removes the need for the order service to call each downstream service directly.
+- ⚙️ Separate consumer groups can process the same event independently.
+
+---
+
+## B. ✅ After Kafka in this project
+
+> Branch: `order-service-with-kafka`
+
+After an order is created, updated, or deleted, the order service publishes its data as a JSON message to `order-topic`, keyed by order ID. The topic has one partition and one replica.
+
+```text
+REST request ──► Order service ──save/update/delete──► PostgreSQL
+                         │
+                         └──publish Order event──► order-topic
+                                                     ├──► notification-service group
+                                                     └──► payment-service group
+```
+
+`NotificationService` and `PaymentService` use separate consumer groups, so each receives the event independently. In this demo, both consumers only log their work.
+
+### Inspect the Kafka data
+
+Open [Kafka UI](http://localhost:8082) to inspect the local cluster:
+
+- **Topic:** `order-topic` is created by the application if it does not already exist.  
+  ![Kafka UI showing the order-topic topic](main/resources/static/topicFromKafkaUi.png)
+- **Messages:** Order events published by create, update, and delete requests.  
+  ![Kafka UI showing order messages](main/resources/static/messagesFromKafkaUi.png)
+- **Consumer groups:** The independent `notification-service` and `payment-service` groups.  
+  ![Kafka UI showing the consumer groups](main/resources/static/consumerGroupFromKafkaUi.png)
+
+### Benefits and limitations
+
+- **Benefit:** Consumers process events independently; new consumers can subscribe without adding calls to the order service.
